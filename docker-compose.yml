@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: shopintel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shopintel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shopintel_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-shopintel_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-shopintel} -d $${POSTGRES_DB:-shopintel_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: shopintel-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_NAME=ShopIntel API
+      - APP_VERSION=0.1.0
+      - DEBUG=true
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-shopintel}:${POSTGRES_PASSWORD:-shopintel_secret}@postgres:5432/${POSTGRES_DB:-shopintel_db}
+      - SECRET_KEY=shopintel-development-secret-key-at-least-32-chars-long
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=1440
+      - BACKEND_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  adminer:
+    image: adminer:latest
+    container_name: shopintel-adminer
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_data:
+    driver: local
